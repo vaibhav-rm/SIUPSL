@@ -1,23 +1,25 @@
-"""Laptop-side UDP receiver stub for bare OV7670 edge client.
+"""Standalone UDP receiver for quick camera/UDP verification.
 
-Receives chunked frames and writes reconstructed JPEG/PNG files for verification.
+The full dashboard is the recommended receiver (`python -m splitintel serve`).
+This stub reassembles frames with the shared protocol and writes JPEGs, useful
+for checking the raw link before running the whole stack.
 """
 
 from __future__ import annotations
 
 import argparse
-import io
 import socket
-import struct
+import sys
 import time
-import zlib
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
-HEADER_FMT = "!4sBBHIHHI"
-HEADER_SIZE = struct.calcsize(HEADER_FMT)
-MAGIC = b"OV76"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from splitintel.assembler import FrameAssembler  # noqa: E402
+from splitintel.protocol import decode_payload, to_uint8_rgb  # noqa: E402
 
 
 def main() -> None:
@@ -25,52 +27,30 @@ def main() -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=5005)
     ap.add_argument("--out", default="frames")
-    ap.add_argument("--width", type=int, default=160)
-    ap.add_argument("--height", type=int, default=120)
+    ap.add_argument("--limit", type=int, default=0, help="0 = run forever")
     args = ap.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
     sock.bind((args.host, args.port))
     print(f"listening on {args.host}:{args.port}, writing to {out}")
 
-    buffers = {}
-    while True:
+    assembler = FrameAssembler()
+    saved = 0
+    while args.limit == 0 or saved < args.limit:
         data, addr = sock.recvfrom(65535)
-        if len(data) < HEADER_SIZE:
+        assembled = assembler.add(data, addr)
+        if assembled is None:
             continue
-        magic, ver, ptype, seq, ts_ms, idx, total, checksum = struct.unpack(HEADER_FMT, data[:HEADER_SIZE])
-        if magic != MAGIC or ver != 1:
-            continue
-        chunk = data[HEADER_SIZE:]
-        key = (addr[0], seq, ptype)
-        buf = buffers.setdefault(key, {"total": total, "chunks": {}, "ts": ts_ms, "checksum": checksum})
-        buf["chunks"][idx] = chunk
-        if len(buf["chunks"]) != buf["total"]:
-            continue
-        payload = b"".join(buf["chunks"][i] for i in range(buf["total"]))
-        del buffers[key]
-        if (zlib.crc32(payload) & 0xFFFFFFFF) != checksum:
-            print(f"checksum mismatch from {addr} seq={seq}")
-            continue
-
-        name = out / f"frame_{int(time.time()*1000)}_{addr[0].replace('.', '_')}_{seq}.jpg"
-        if ptype == 1:
-            # Raw RGB payload expected as HxWx3 bytes.
-            try:
-                img = Image.frombytes("RGB", (args.width, args.height), payload)
-                img.save(name, format="JPEG", quality=90)
-                print(f"saved {name}")
-            except Exception as e:
-                raw_path = name.with_suffix(".bin")
-                raw_path.write_bytes(payload)
-                print(f"saved raw {raw_path} ({e})")
-        else:
-            raw_path = name.with_suffix(".bin")
-            raw_path.write_bytes(payload)
-            print(f"saved tensor payload {raw_path}")
+        record, raw = assembled
+        rgb = to_uint8_rgb(decode_payload(raw, record.header))
+        name = out / f"frame_{int(time.time() * 1000)}_{record.seq}.jpg"
+        Image.fromarray(rgb[:, :, :3], mode="RGB").save(name, format="JPEG", quality=90)
+        saved += 1
+        print(f"saved {name} ({record.width}x{record.height}, {record.total} packets)")
 
 
 if __name__ == "__main__":

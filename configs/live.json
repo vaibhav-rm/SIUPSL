@@ -1,0 +1,18 @@
+{
+  "transport": {
+    "udp_host": "0.0.0.0",
+    "udp_port": 5005,
+    "mtu_payload": 1400
+  },
+  "gateway": {
+    "policy": "importance",
+    "drop_rate": 0.3
+  },
+  "server": {
+    "http_host": "0.0.0.0",
+    "http_port": 8000,
+    "reconstruct": "nearest",
+    "model": "auto",
+    "db": "experiments/live.db"
+  }
+}

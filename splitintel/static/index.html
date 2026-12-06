@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SIUPSL · Live Split Inference</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="conn-dot"></span>
+      <h1>SIUPSL <span>live</span></h1>
+    </div>
+    <div class="meta">
+      <span id="model-badge" class="badge">model: …</span>
+      <span id="source-badge" class="badge">source: —</span>
+      <span id="udp-badge" class="badge">UDP: —</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card controls">
+      <h2>Gateway policy</h2>
+      <label class="field">
+        <span>Drop policy</span>
+        <select id="policy">
+          <option value="none">none</option>
+          <option value="random">random</option>
+          <option value="burst">burst</option>
+          <option value="importance">importance (rank)</option>
+          <option value="importance_threshold">importance (threshold)</option>
+          <option value="hybrid">hybrid</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Drop rate <b id="drop-rate-label">30%</b></span>
+        <input id="drop-rate" type="range" min="0" max="100" step="1" value="30" />
+      </label>
+      <label class="field">
+        <span>Reconstruction</span>
+        <select id="reconstruct">
+          <option value="zero">zero fill</option>
+          <option value="mean">channel mean</option>
+          <option value="nearest">nearest chunk</option>
+        </select>
+      </label>
+      <label class="check">
+        <input id="classify-clean" type="checkbox" />
+        <span>Also classify clean frame</span>
+      </label>
+      <button id="apply" class="btn">Apply</button>
+      <button id="reset" class="btn ghost">Reset metrics</button>
+      <p class="hint">Changes apply to subsequently received frames.</p>
+    </section>
+
+    <section class="card images">
+      <h2>Camera stream</h2>
+      <div class="image-pair">
+        <figure>
+          <img id="recon-image" alt="reconstructed frame" />
+          <figcaption>reconstructed (after drops)</figcaption>
+        </figure>
+        <figure>
+          <img id="clean-image" alt="clean frame" />
+          <figcaption>reference (before drops)</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="card prediction">
+      <h2>Prediction</h2>
+      <div id="pred-main" class="pred-main">
+        <span class="pred-label">—</span>
+        <span class="pred-conf">waiting for frames…</span>
+      </div>
+      <div id="top5" class="top5"></div>
+      <div id="clean-pred" class="clean-pred hidden"></div>
+    </section>
+
+    <section class="card stats">
+      <h2>Live metrics</h2>
+      <div class="stat-grid">
+        <div class="stat"><span id="stat-frames">0</span><label>frames</label></div>
+        <div class="stat"><span id="stat-fps">0.0</span><label>fps</label></div>
+        <div class="stat"><span id="stat-drop">0%</span><label>packet drop</label></div>
+        <div class="stat"><span id="stat-latency">0 ms</span><label>latency</label></div>
+        <div class="stat"><span id="stat-packets">0</span><label>packets</label></div>
+        <div class="stat"><span id="stat-dropped">0</span><label>dropped</label></div>
+      </div>
+      <div class="mini">
+        <span>frame <b id="frame-seq">—</b></span>
+        <span>size <b id="frame-size">—</b></span>
+        <span>process <b id="frame-proc">—</b></span>
+      </div>
+      <canvas id="spark" width="600" height="80"></canvas>
+    </section>
+
+    <section class="card history">
+      <h2>Recent frames</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>seq</th><th>policy</th><th>drop</th>
+              <th>dropped</th><th>latency</th><th>prediction</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Pi edge → UDP :5005 → gateway emulation → reconstruction → classifier → WebSocket dashboard
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

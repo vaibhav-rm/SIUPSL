@@ -140,6 +140,48 @@ Two execution modes share the same policy and model code:
 
 ---
 
+## Live dashboard + Raspberry Pi (implemented in this repo)
+
+This repository now ships a working live path and dashboard:
+
+```
+Pi camera -> edge capture -> chunked UDP (32B header + CRC)
+  -> server: reassemble -> gateway drop policy (random/burst/importance/hybrid)
+  -> reconstruct (zero/mean/nearest) -> MobileNetV2 classifier
+  -> WebSocket dashboard
+```
+
+Run it on the laptop:
+
+```bash
+python -m splitintel serve --udp-port 5005 --http-port 8000
+# open http://127.0.0.1:8000
+```
+
+Test without a Pi:
+
+```bash
+python scripts/simulate_pi.py --server 127.0.0.1 --port 5005 --fps 2
+```
+
+On the Pi (only the `edge/` folder is copied):
+
+```bash
+cd ~/edge && source .venv/bin/activate
+python edge_node.py --camera picamera2 --width 640 --height 480 \
+  --server <LAPTOP_LAN_IP> --port 5005 --mode frame --interval-ms 500
+```
+
+The gateway is emulated inside the laptop server, so drop policy, drop rate and
+reconstruction can be changed live from the dashboard. Full instructions:
+[docs/LIVE_DASHBOARD.md](docs/LIVE_DASHBOARD.md) and
+[docs/PI3B_PICAMERA_SETUP.md](docs/PI3B_PICAMERA_SETUP.md).
+
+> Scope note: the offline research code that produced the tables above
+> (training strategies, full evaluation matrix, P4 demo) is not contained in
+> this repository snapshot. The live path, dashboard, protocol, policies,
+> reconstruction, metrics store and tests are.
+
 ## Quickstart
 
 Python 3.10–3.12 recommended (the project was built and tested on 3.11).

@@ -1,59 +1,53 @@
-# Edge client (Raspberry Pi 4 + bare OV7670)
+# Edge client (Raspberry Pi)
 
-This directory is a **Pi-side edge scaffold** for connecting a bare OV7670 to a Raspberry Pi 4 Model B.
+The Pi-side edge client captures camera frames and streams them to the laptop
+server (`splitintel`), which runs gateway drop emulation, reconstruction, the
+classifier and the dashboard.
 
-## Important
+Supported cameras:
 
-- The main project code described in the root README (`splitintel/`, `edge/` gateway/inference UDP protocol, `scripts/check_udp_path.py`) is **not present** in this workspace snapshot.
-- Bare OV7670 capture on Pi GPIO is **best-effort**. No DMA/PCLK-synced sampling; expect low FPS/corruption at high PCLK. Prefer OV7670+FIFO or CSI/USB camera when possible.
-- Do **not** deploy the whole repo to the Pi. Deploy this `edge/` client on Pi; run gateway/inference/dashboard on laptop/server when those components are available.
+- `--camera picamera2` — Raspberry Pi CSI camera (Pi Camera Rev 1.3 / OV5647,
+  etc.). Recommended.
+- `--camera ov7670` — bare OV7670 over SCCB + GPIO polling helper (best-effort,
+  low FPS; see `../docs/OV7670_PI4_BARE.md`).
+
+Full setup: `../docs/LIVE_DASHBOARD.md` and `../docs/PI3B_PICAMERA_SETUP.md`.
 
 ## Files
 
-- `ov7670_sccb.py` - SCCB register config over I2C.
-- `native/ov7670_capture.c` - userspace GPIO polling capture helper.
-- `capture.py` - Python wrapper + YUYV->RGB conversion.
-- `transport.py` - chunked UDP sender.
-- `edge_node.py` - Pi edge entrypoint.
-- `receiver_stub.py` - laptop receiver for verifying camera/UDP path.
-- `config.py` - pin/camera/network config.
+- `edge_node.py` — capture, optional preprocessing, UDP send
+- `transport.py` — protocol v2 sender (32-byte header + CRC32)
+- `picamera2_capture.py` — CSI camera capture
+- `ov7670_sccb.py`, `capture.py`, `native/` — bare OV7670 path
+- `receiver_stub.py` — optional raw UDP verifier (the dashboard is preferred)
+- `config.py` — pins / camera / network defaults
+- `requirements-pi.txt` — Pi-only Python deps
 
-## Wiring
-
-See `../docs/OV7670_PI4_BARE.md`. Default assumes 3.3V module, I2C1 on GPIO2/3, XCLK on GPIO4, QQVGA YUYV.
-
-## Pi install
+## Install on the Pi
 
 ```bash
 sudo apt update
-sudo apt install -y python3-venv python3-pip python3-smbus i2c-tools build-essential
-sudo raspi-config nonint do_i2c 0
-# Add to /boot/firmware/config.txt and reboot:
-# dtoverlay=clock,gpiopin=4,func=4
-```
-
-```bash
-cd edge/native && make
-cd ..
-python3 -m venv .venv
+sudo apt install -y python3-picamera2 python3-pip python3-venv
+cd ~/edge
+python3 -m venv --system-site-packages .venv
 source .venv/bin/activate
 pip install -r requirements-pi.txt
 ```
 
 ## Run
 
-Laptop:
-
 ```bash
-python edge/receiver_stub.py --host 0.0.0.0 --port 5005 --out frames
-```
-
-Pi:
-
-```bash
-cd edge
 source .venv/bin/activate
-sudo .venv/bin/python edge_node.py --server <LAPTOP_IP> --port 5005 --mode frame
+python edge_node.py --camera picamera2 --width 640 --height 480 \
+  --server <LAPTOP_LAN_IP> --port 5005 --mode frame --interval-ms 500
 ```
 
-For split-inference integration, replace `send_chunked` payload generation in `edge_node.py` with the project's 60-byte feature-packet protocol once `splitintel`/edge protocol code is available.
+`--mode tensor` sends ImageNet-normalized float32 tensors instead of raw RGB
+(protocol type 2). Leave `--mode frame` for the dashboard demo.
+
+The Pi only transmits; start the laptop server first:
+
+```bash
+# laptop, repo root
+python -m splitintel serve --udp-port 5005 --http-port 8000
+```
