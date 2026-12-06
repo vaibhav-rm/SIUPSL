@@ -6,6 +6,7 @@ __pycache__/
 
 # Datasets and generated artifacts
 data/
+frames/
 experiments/checkpoints/*.pt
 experiments/results/
 experiments/figures/
