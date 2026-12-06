@@ -171,6 +171,31 @@ td.num { color: var(--muted); }
 
 .foot { text-align: center; font-size: 11px; color: var(--muted); padding: 0 20px 26px; }
 
+.diag {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.notice {
+  max-width: 1500px;
+  margin: 14px auto 0;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+.notice.warn {
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
 @media (max-width: 1100px) {
   .grid {
     grid-template-columns: 1fr;

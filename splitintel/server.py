@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -17,6 +19,7 @@ from pydantic import BaseModel, Field
 from .assembler import FrameAssembler
 from .classifier import Classifier
 from .engine import InferenceEngine, Settings
+from .protocol import unpack_header
 from .store import MetricsStore
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -76,6 +79,11 @@ class Runtime:
     queue: asyncio.Queue
     executor: ThreadPoolExecutor
     packets_in: int = 0
+    bad_datagrams: int = 0
+    completed_frames: int = 0
+    processing_errors: int = 0
+    last_error: str | None = None
+    last_datagram: dict | None = None
     model_info: dict = field(default_factory=dict)
 
 
@@ -84,10 +92,30 @@ class UDPProtocol(asyncio.DatagramProtocol):
         self.runtime = runtime
 
     def datagram_received(self, data: bytes, addr) -> None:
+        header = unpack_header(data)
+        if header is None:
+            self.runtime.bad_datagrams += 1
+            if self.runtime.last_datagram is None:
+                self.runtime.last_datagram = {
+                    "bytes": len(data),
+                    "magic": data[:4].decode("latin-1", "replace"),
+                    "version": data[4] if len(data) > 4 else None,
+                    "source": addr[0],
+                }
+                print(
+                    f"[splitintel] rejected datagram from {addr[0]}: "
+                    f"magic={self.runtime.last_datagram['magic']!r} "
+                    f"version={self.runtime.last_datagram['version']} "
+                    f"(server expects protocol v2; re-copy edge/ to the Pi)",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            return
         self.runtime.packets_in += 1
         result = self.runtime.assembler.add(data, addr)
         if result is None:
             return
+        self.runtime.completed_frames += 1
         _enqueue(self.runtime, result[0], result[1])
 
 
@@ -114,6 +142,11 @@ async def _consume(runtime: Runtime) -> None:
             )
             await runtime.hub.broadcast(result)
         except Exception as exc:  # keep the stream alive
+            runtime.processing_errors += 1
+            runtime.last_error = "".join(
+                traceback.format_exception_only(type(exc), exc)
+            ).strip()
+            traceback.print_exc()
             await runtime.hub.broadcast(
                 {"type": "error", "message": f"processing failed: {exc}"}
             )
@@ -182,6 +215,18 @@ def create_app(config: ServerConfig | None = None) -> FastAPI:
             asyncio.create_task(_expire(runtime)),
         ]
         app.state.udp_transport = transport
+        print(
+            f"[splitintel] UDP ingest listening on {config.host}:{config.udp_port} | "
+            f"dashboard http://{config.host}:8000 | model={classifier.info['name']} "
+            f"({classifier.info['available']})",
+            flush=True,
+        )
+        if not classifier.available:
+            print(
+                f"[splitintel] classifier unavailable: {classifier.error}",
+                file=sys.stderr,
+                flush=True,
+            )
         try:
             yield
         finally:
@@ -208,6 +253,11 @@ def create_app(config: ServerConfig | None = None) -> FastAPI:
             "model": runtime.model_info,
             "stats": runtime.engine.stats.to_dict(),
             "packets_in": runtime.packets_in,
+            "bad_datagrams": runtime.bad_datagrams,
+            "completed_frames": runtime.completed_frames,
+            "processing_errors": runtime.processing_errors,
+            "last_error": runtime.last_error,
+            "last_datagram": runtime.last_datagram,
             "partial_frames": len(runtime.assembler),
             "udp_port": config.udp_port,
             "stored_frames": runtime.store.count(),

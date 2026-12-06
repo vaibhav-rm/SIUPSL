@@ -210,6 +210,21 @@ Reopen WSL; services in WSL are then reachable at the Windows LAN IP.
 - **Dashboard shows "waiting for frames"**: check the Pi's `--server` IP and
   that the laptop firewall allows UDP 5005. `curl http://<laptop>:8000/api/status`
   should show `packets_in` increasing.
+- **Diagnose where frames stop** (`/api/status`):
+  - `packets_in` stays 0 → packets are not reaching the server: wrong `--server`
+    IP/port, firewall, or WSL NAT. Run the server on Windows or enable mirrored
+    networking.
+  - `bad_datagrams` grows while `packets_in` is 0 → the Pi is running the old
+    edge client: re-copy `edge/` to the Pi (protocol v2) and restart
+    `edge_node.py`.
+  - `processing_errors` grows → see `last_error` in `/api/status` and the
+    server console traceback.
+  - `packets_in` and `completed_frames` grow but the UI is blank → browser
+    WebSocket issue; reload the page.
+- **Quick isolation test**: with the server running, in WSL/laptop run
+  `python scripts/simulate_pi.py --server 127.0.0.1 --port 5005 --fps 2`.
+  If frames appear, the server/dashboard are fine and the problem is the
+  Pi→server link or the Pi's edge version.
 - **`model: unavailable`**: torch/torchvision missing or weights not
   downloadable. Install torch, or use `--model none`.
 - **Only part of the image updates**: that is the drop policy; lower the drop

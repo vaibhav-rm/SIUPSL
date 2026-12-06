@@ -29,6 +29,8 @@ const el = {
   frameProc: $("frame-proc"),
   historyBody: $("history-body"),
   spark: $("spark"),
+  notice: $("notice"),
+  diag: $("diag"),
 };
 
 let settings = {
@@ -64,6 +66,45 @@ function setModelBadge(model) {
 function setUdpBadge(port) {
   if (port !== undefined && port !== null) {
     el.udpBadge.textContent = `UDP: :${port}`;
+  }
+}
+
+function showNotice(message, warn = false) {
+  if (!message) {
+    el.notice.classList.add("hidden");
+    el.notice.textContent = "";
+    return;
+  }
+  el.notice.textContent = message;
+  el.notice.className = `notice${warn ? " warn" : ""}`;
+}
+
+function renderDiagnostics(data) {
+  const pkts = data.packets_in ?? 0;
+  const bad = data.bad_datagrams ?? 0;
+  const frames = data.completed_frames ?? 0;
+  const errs = data.processing_errors ?? 0;
+  const partial = data.partial_frames ?? 0;
+  el.diag.textContent =
+    `udp: ${pkts} pkts · bad: ${bad} · complete frames: ${frames} · ` +
+    `partial: ${partial} · errors: ${errs}`;
+  if (pkts > 0 || bad > 0) {
+    el.udpBadge.textContent = `UDP: ${pkts} pkts`;
+  }
+  if (errs > 0 && data.last_error) {
+    showNotice(`Server error: ${data.last_error}`);
+  } else if (bad > 0 && pkts === 0) {
+    showNotice(
+      "Datagrams are arriving but rejected. The Pi is running an old edge client — " +
+        "re-copy edge/ to the Pi and restart edge_node.py (protocol v2)."
+    );
+  } else if (pkts === 0) {
+    showNotice(
+      "No UDP datagrams yet. Check the Pi's --server IP, that the laptop firewall " +
+        "allows UDP " + (data.udp_port ?? 5005) + ", and WSL networking."
+    , true);
+  } else if (frames > 0) {
+    showNotice("");
   }
 }
 
@@ -209,6 +250,7 @@ function connect() {
       if (msg.stats) renderStats({ stats: msg.stats });
     } else if (msg.type === "error") {
       console.warn(msg.message);
+      showNotice(msg.message);
     }
   };
   ws.onclose = () => {
@@ -229,6 +271,7 @@ async function loadStatus() {
     setModelBadge(data.model);
     setUdpBadge(data.udp_port);
     if (data.stats) renderStats({ stats: data.stats });
+    renderDiagnostics(data);
   } catch (err) {
     console.warn("status failed", err);
   }
@@ -273,6 +316,7 @@ el.apply.addEventListener("click", applySettings);
 el.reset.addEventListener("click", resetMetrics);
 
 loadStatus();
+setInterval(loadStatus, 3000);
 reflectSettings();
 drawSpark();
 connect();
