@@ -145,9 +145,10 @@ Two execution modes share the same policy and model code:
 This repository now ships a working live path and dashboard:
 
 ```
-Pi camera -> edge capture -> chunked UDP (32B header + CRC)
+Pi camera -> edge capture -> chunked UDP (32B header + CRC, row-aligned)
   -> server: reassemble -> gateway drop policy (random/burst/importance/hybrid)
-  -> reconstruct (zero/mean/nearest) -> MobileNetV2 classifier
+  -> reconstruct (blend/nearest/mean/zero)
+  -> classifier (MobileNetV2 / EfficientNet-B0 / ResNet50)
   -> WebSocket dashboard
 ```
 
@@ -156,6 +157,13 @@ Run it on the laptop:
 ```bash
 python -m splitintel serve --udp-port 5005 --http-port 8000
 # open http://127.0.0.1:8000
+```
+
+For better predictions, load a stronger ImageNet model (weights download on the
+first run):
+
+```bash
+python -m splitintel serve --udp-port 5005 --http-port 8000 --model efficientnet_b0
 ```
 
 Test without a Pi:
@@ -167,13 +175,25 @@ python scripts/simulate_pi.py --server 127.0.0.1 --port 5005 --fps 2
 On the Pi (only the `edge/` folder is copied):
 
 ```bash
+# laptop
+scp -r edge shreya@<PI_IP>:~/edge
+```
+
+```bash
+# Pi
 cd ~/edge && source .venv/bin/activate
 python edge_node.py --camera picamera2 --width 640 --height 480 \
   --server <LAPTOP_LAN_IP> --port 5005 --mode frame --interval-ms 500
 ```
 
-The gateway is emulated inside the laptop server, so drop policy, drop rate and
-reconstruction can be changed live from the dashboard. Full instructions:
+In the dashboard, use the **Color fix** dropdown (`swap`, `none`, `invert`,
+`swap_invert`) to correct colours without restarting the Pi. Set **Drop rate to
+0%** to confirm the reconstructed frame matches the reference, then raise it to
+10–15% with `importance` + `blend`.
+
+The gateway is emulated inside the laptop server, so drop policy, drop rate,
+reconstruction and colour correction can be changed live from the dashboard.
+Full instructions:
 [docs/LIVE_DASHBOARD.md](docs/LIVE_DASHBOARD.md) and
 [docs/PI3B_PICAMERA_SETUP.md](docs/PI3B_PICAMERA_SETUP.md).
 
