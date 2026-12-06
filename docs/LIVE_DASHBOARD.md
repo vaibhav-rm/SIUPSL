@@ -122,7 +122,8 @@ mirrored networking (Windows 11) or run the server on Windows. See section 6.
 | --- | --- |
 | Drop policy | `none`, `random`, `burst`, `importance` (rank), `importance_threshold`, `hybrid` |
 | Drop rate | fraction of chunks the emulated gateway drops (0-100%) |
-| Reconstruction | `zero`, `mean` (per-channel), `nearest` (copy nearest chunk) |
+| Reconstruction | `zero`, `mean` (per-channel), `nearest` (copy from the same column band in the nearest row) |
+| Color fix | `swap` (BGR→RGB, the Picamera2 default), `none`, `invert` (negative), `swap_invert` |
 | Also classify clean frame | additionally classify the un-dropped frame for comparison |
 | Apply | pushes settings to the server; affects the next frames |
 | Reset metrics | clears stored rows and in-memory counters |
@@ -151,6 +152,8 @@ python -m splitintel serve \
 
 - `--model auto` loads MobileNetV2 ImageNet weights; `--model none` disables the
   classifier (stream still works).
+- `--color-fix swap|none|invert|swap_invert` — initial colour correction
+  (also live in the dashboard).
 - `--seed N` makes the random drop decisions reproducible.
 - `--classify-clean` doubles classifier cost but shows clean-vs-reconstructed
   predictions.
@@ -210,13 +213,15 @@ Reopen WSL; services in WSL are then reachable at the Windows LAN IP.
 
 ## 7. Troubleshooting
 
-- **Colors swapped (red/blue)**: Picamera2's `RGB888` buffer is actually BGR in
-  memory. The edge client swaps by default (`--channel-order bgr`). If your
-  build already returns RGB, use `--channel-order rgb`.
-- **Image looks like a photographic negative**: add `--invert` on the Pi.
+- **Colors swapped or negative**: use the **Color fix** dropdown on the
+  dashboard (no Pi restart needed). `swap` fixes the usual Picamera2 BGR/RGB
+  swap; `invert` fixes a photographic negative; `swap_invert` fixes both. The
+  server sends colors raw from the Pi and applies this correction before
+  display and classification.
 - **Reconstructed image has bands/lines**: that is the drop policy working.
-  Chunks are row-aligned so drops remove contiguous row segments instead of
-  jagged mid-row bytes. Lower the drop rate, or use `importance` +
+  Chunks are row-aligned and `nearest` fills a missing chunk from the *same
+  column band in the nearest row*, so drops look like duplicated strips rather
+  than scrambled bytes. Lower the drop rate, or use `importance` +
   `nearest`, to reduce visible damage.
 - **Dashboard shows "waiting for frames"**: check the Pi's `--server` IP and
   that the laptop firewall allows UDP 5005. `curl http://<laptop>:8000/api/status`

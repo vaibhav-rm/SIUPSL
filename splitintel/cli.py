@@ -31,9 +31,15 @@ def main(argv: list[str] | None = None) -> None:
             "hybrid",
         ],
     )
-    serve.add_argument("--drop-rate", type=float, default=0.3)
+    serve.add_argument("--drop-rate", type=float, default=0.2)
     serve.add_argument(
         "--reconstruct", default="nearest", choices=["zero", "mean", "nearest"]
+    )
+    serve.add_argument(
+        "--color-fix",
+        default="swap",
+        choices=["none", "swap", "invert", "swap_invert"],
+        help="post-capture colour correction applied before display/classification",
     )
     serve.add_argument(
         "--model",
@@ -59,6 +65,7 @@ def main(argv: list[str] | None = None) -> None:
             policy=args.policy,
             drop_rate=args.drop_rate,
             reconstruct=args.reconstruct,
+            color_fix=args.color_fix,
             model=model,
             db=args.db,
             seed=args.seed,

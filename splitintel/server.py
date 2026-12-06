@@ -30,8 +30,9 @@ class ServerConfig:
     host: str = "0.0.0.0"
     udp_port: int = 5005
     policy: str = "importance"
-    drop_rate: float = 0.3
+    drop_rate: float = 0.2
     reconstruct: str = "nearest"
+    color_fix: str = "swap"
     model: str = "auto"
     db: str = "experiments/live.db"
     seed: int | None = None
@@ -166,6 +167,7 @@ class SettingsUpdate(BaseModel):
     drop_rate: float | None = Field(default=None, ge=0.0, le=1.0)
     reconstruct: str | None = None
     classify_clean: bool | None = None
+    color_fix: str | None = None
 
 
 def create_app(config: ServerConfig | None = None) -> FastAPI:
@@ -180,6 +182,7 @@ def create_app(config: ServerConfig | None = None) -> FastAPI:
             drop_rate=config.drop_rate,
             reconstruct=config.reconstruct,
             classify_clean=config.classify_clean,
+            color_fix=config.color_fix,
         )
         engine = InferenceEngine(
             settings, store=store, classifier=classifier, seed=config.seed

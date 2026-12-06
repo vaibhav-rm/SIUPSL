@@ -17,7 +17,7 @@ class PiCamera2Capture:
         self,
         width: int = 640,
         height: int = 480,
-        channel_order: str = "bgr",
+        channel_order: str = "rgb",
         invert: bool = False,
     ):
         self.width = width

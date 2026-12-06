@@ -94,9 +94,10 @@ The Pi prints e.g. `frame 1: 921600 bytes, 960 udp packets`; the dashboard then
 shows the reconstructed and reference images, prediction, drop statistics and
 latency. Change policy/drop rate/reconstruction live from the dashboard.
 
-Colors: Picamera2's `RGB888` buffer is BGR in memory, so the edge client swaps
-to RGB by default (`--channel-order bgr`). Use `--channel-order rgb` if colors
-are wrong the other way, and `--invert` if the image is a negative.
+Colors: the edge client sends the camera buffer raw (`--channel-order rgb`
+default). Use the dashboard's **Color fix** dropdown to correct it live:
+`swap` for the usual Picamera2 BGR/RGB swap, `invert` for a negative,
+`swap_invert` for both. No Pi restart is needed.
 
 ## 8. Optional: verify the raw link first
 

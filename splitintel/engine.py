@@ -25,12 +25,16 @@ from .reconstruct import reconstruct
 from .store import MetricsStore
 
 
+COLOR_FIXES = ("none", "swap", "invert", "swap_invert")
+
+
 @dataclass
 class Settings:
     policy: str = "importance"
-    drop_rate: float = 0.3
+    drop_rate: float = 0.2
     reconstruct: str = "nearest"
     classify_clean: bool = False
+    color_fix: str = "swap"
 
     def to_dict(self) -> dict:
         return {
@@ -38,6 +42,7 @@ class Settings:
             "drop_rate": self.drop_rate,
             "reconstruct": self.reconstruct,
             "classify_clean": self.classify_clean,
+            "color_fix": self.color_fix,
         }
 
     def validate(self) -> None:
@@ -47,8 +52,20 @@ class Settings:
             raise ValueError(
                 f"reconstruct must be one of {policies.RECONSTRUCTIONS}"
             )
+        if self.color_fix not in COLOR_FIXES:
+            raise ValueError(f"color_fix must be one of {COLOR_FIXES}")
         if not 0.0 <= self.drop_rate <= 1.0:
             raise ValueError("drop_rate must be in [0, 1]")
+
+
+def apply_color_fix(rgb: np.ndarray, mode: str) -> np.ndarray:
+    if mode == "swap":
+        return np.ascontiguousarray(rgb[:, :, ::-1])
+    if mode == "invert":
+        return (255 - rgb).astype(np.uint8)
+    if mode == "swap_invert":
+        return (255 - rgb[:, :, ::-1]).astype(np.uint8)
+    return rgb
 
 
 def _encode_jpeg(rgb: np.ndarray, max_side: int = 480, quality: int = 75) -> str:
@@ -110,6 +127,15 @@ class InferenceEngine:
         self.settings.validate()
         return self.settings
 
+    @staticmethod
+    def _chunks_per_row(record: FrameRecord) -> int:
+        itemsize = 4 if record.ptype == 2 else 1
+        row_stride = record.width * record.channels * itemsize
+        chunk_size = record.chunk_size
+        if chunk_size and row_stride % chunk_size == 0:
+            return row_stride // chunk_size
+        return 0
+
     def process(self, record: FrameRecord, raw: bytes) -> dict:
         started = time.monotonic()
         header = record.header
@@ -134,12 +160,13 @@ class InferenceEngine:
             strategy=self.settings.reconstruct,
             channels=record.channels,
             ptype=record.ptype,
+            chunks_per_row=self._chunks_per_row(record),
         )
 
         clean_array = decode_payload(raw, header)
         recon_array = decode_payload(recon_bytes, header)
-        clean_rgb = to_uint8_rgb(clean_array)
-        recon_rgb = to_uint8_rgb(recon_array)
+        clean_rgb = apply_color_fix(to_uint8_rgb(clean_array), self.settings.color_fix)
+        recon_rgb = apply_color_fix(to_uint8_rgb(recon_array), self.settings.color_fix)
 
         prediction = self.classifier.predict(recon_rgb)
         clean_prediction = (

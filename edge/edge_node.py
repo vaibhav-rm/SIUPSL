@@ -76,8 +76,8 @@ def main() -> None:
     ap.add_argument(
         "--channel-order",
         choices=["bgr", "rgb"],
-        default="bgr",
-        help="byte order returned by the camera; Picamera2 RGB888 is BGR in memory",
+        default="rgb",
+        help="byte order returned by the camera; leave rgb as the server applies the fix",
     )
     ap.add_argument(
         "--invert",

@@ -77,6 +77,25 @@ def test_mean_fills_with_constant():
     assert out == payload
 
 
+def test_nearest_prefers_same_column_band():
+    payload = bytes([10, 10, 20, 20, 30, 30, 40, 40])
+    chunks = _chunks(payload, 2)
+    out = reconstruct(
+        chunks,
+        payload_len=8,
+        chunk_size=2,
+        total=4,
+        survivors={1, 2, 3},
+        strategy="nearest",
+        channels=1,
+        ptype=1,
+        chunks_per_row=2,
+    )
+    # chunk 0 (row 0, left half) should be filled from chunk 2 (row 1, left half),
+    # not chunk 1 (row 0, right half).
+    assert out[0:2] == bytes([30, 30])
+
+
 def test_output_length_always_payload_len():
     payload = np.arange(37, dtype=np.uint8).tobytes()
     chunks = _chunks(payload, 5)

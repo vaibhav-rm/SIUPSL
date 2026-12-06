@@ -9,6 +9,7 @@ const el = {
   dropRate: $("drop-rate"),
   dropRateLabel: $("drop-rate-label"),
   reconstruct: $("reconstruct"),
+  colorFix: $("color-fix"),
   classifyClean: $("classify-clean"),
   apply: $("apply"),
   reset: $("reset"),
@@ -35,9 +36,10 @@ const el = {
 
 let settings = {
   policy: "importance",
-  drop_rate: 0.3,
+  drop_rate: 0.2,
   reconstruct: "nearest",
   classify_clean: false,
+  color_fix: "swap",
 };
 let historyCount = 0;
 const sparkValues = [];
@@ -48,6 +50,7 @@ function reflectSettings() {
   el.dropRate.value = Math.round(settings.drop_rate * 100);
   el.dropRateLabel.textContent = `${Math.round(settings.drop_rate * 100)}%`;
   el.reconstruct.value = settings.reconstruct;
+  if (settings.color_fix) el.colorFix.value = settings.color_fix;
   el.classifyClean.checked = !!settings.classify_clean;
 }
 
@@ -283,6 +286,7 @@ async function applySettings() {
     drop_rate: Number(el.dropRate.value) / 100,
     reconstruct: el.reconstruct.value,
     classify_clean: el.classifyClean.checked,
+    color_fix: el.colorFix.value,
   };
   try {
     const res = await fetch("/api/settings", {

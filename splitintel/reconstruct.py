@@ -17,6 +17,7 @@ def reconstruct(
     strategy: str = "zero",
     channels: int = 3,
     ptype: int = 1,
+    chunks_per_row: int = 0,
 ) -> bytes:
     """Return a full-length payload with missing chunks filled in."""
     received = sorted(i for i in survivors if i in chunks)
@@ -37,7 +38,15 @@ def reconstruct(
     if strategy == "mean":
         _fill_mean(out, chunks, received, payload_len, chunk_size, channels, ptype)
     elif strategy == "nearest":
-        _fill_nearest(out, chunks, received, payload_len, chunk_size, total)
+        _fill_nearest(
+            out,
+            chunks,
+            received,
+            payload_len,
+            chunk_size,
+            total,
+            chunks_per_row,
+        )
     return bytes(out)
 
 
@@ -91,6 +100,7 @@ def _fill_nearest(
     payload_len: int,
     chunk_size: int,
     total: int,
+    chunks_per_row: int = 0,
 ) -> None:
     if not received:
         return
@@ -98,7 +108,20 @@ def _fill_nearest(
     for idx in range(total):
         if idx in present:
             continue
-        nearest = min(received, key=lambda r: abs(r - idx))
+        nearest = None
+        if chunks_per_row > 1:
+            # Prefer the same column band in the nearest other row: copying the
+            # other half of the same row would put right-column colours into
+            # the left columns and look like garbage.
+            column = idx % chunks_per_row
+            candidates = [r for r in received if r % chunks_per_row == column]
+            if candidates:
+                row = idx // chunks_per_row
+                nearest = min(
+                    candidates, key=lambda r: abs(r // chunks_per_row - row)
+                )
+        if nearest is None:
+            nearest = min(received, key=lambda r: abs(r - idx))
         offset = idx * chunk_size
         if offset >= payload_len:
             break
