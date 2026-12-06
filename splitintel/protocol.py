@@ -134,6 +134,28 @@ def split_payload(payload: bytes, mtu_payload: int) -> list[bytes]:
     return [payload[i : i + mtu_payload] for i in range(0, len(payload), mtu_payload)]
 
 
+def row_aligned_chunk_size(
+    width: int, channels: int, itemsize: int, mtu_payload: int
+) -> int:
+    """Pick a chunk size that never crosses an image-row boundary and stays
+    within the MTU (so datagrams are not IP-fragmented).
+
+    Dropping such chunks removes contiguous row segments, which reconstruction
+    can fill coherently instead of producing jagged mid-row byte glitches.
+    """
+    row_stride = int(width) * int(channels) * int(itemsize)
+    if row_stride <= 0:
+        return mtu_payload
+    if row_stride <= mtu_payload:
+        rows = max(1, mtu_payload // row_stride)
+        return rows * row_stride
+    # A row is larger than the MTU: use the largest divisor of the row that fits.
+    for size in range(int(mtu_payload), 0, -1):
+        if row_stride % size == 0:
+            return size
+    return mtu_payload
+
+
 def build_datagrams(
     array: np.ndarray,
     *,
@@ -141,6 +163,7 @@ def build_datagrams(
     ts_ms: int,
     mtu_payload: int = 1400,
     ptype: int | None = None,
+    row_aligned: bool = True,
 ) -> list[bytes]:
     """Pack an H x W x C array into datagram bytes (header + chunk)."""
     array = np.ascontiguousarray(array)
@@ -156,7 +179,13 @@ def build_datagrams(
 
     payload = wire.tobytes(order="C")
     payload_len = len(payload)
-    chunks = split_payload(payload, mtu_payload)
+    if row_aligned:
+        chunk_size = row_aligned_chunk_size(
+            width, channels, wire.dtype.itemsize, mtu_payload
+        )
+    else:
+        chunk_size = mtu_payload
+    chunks = split_payload(payload, chunk_size)
     total = len(chunks)
     checksum = zlib.crc32(payload) & 0xFFFFFFFF
 
@@ -170,7 +199,7 @@ def build_datagrams(
             channels=channels,
             ts_ms=ts_ms,
             payload_len=payload_len,
-            chunk_size=mtu_payload,
+            chunk_size=chunk_size,
             idx=idx,
             total=total,
             checksum=checksum,

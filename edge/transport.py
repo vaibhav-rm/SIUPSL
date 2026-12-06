@@ -51,6 +51,21 @@ def _pack_header(
     )
 
 
+def _row_aligned_chunk_size(
+    width: int, channels: int, itemsize: int, mtu_payload: int
+) -> int:
+    row_stride = int(width) * int(channels) * int(itemsize)
+    if row_stride <= 0:
+        return mtu_payload
+    if row_stride <= mtu_payload:
+        rows = max(1, mtu_payload // row_stride)
+        return rows * row_stride
+    for size in range(int(mtu_payload), 0, -1):
+        if row_stride % size == 0:
+            return size
+    return mtu_payload
+
+
 class UDPTransport:
     def __init__(self, host: str, port: int, mtu_payload: int = 1400):
         self.addr = (host, port)
@@ -72,9 +87,11 @@ class UDPTransport:
         wire = array.astype(np.uint8, copy=False) if ptype == TYPE_U8 else array.astype("<f4", copy=False)
         payload = wire.tobytes(order="C")
         payload_len = len(payload)
+        chunk_size = _row_aligned_chunk_size(
+            width, channels, wire.dtype.itemsize, self.mtu_payload
+        )
         chunks = [
-            payload[i : i + self.mtu_payload]
-            for i in range(0, payload_len, self.mtu_payload)
+            payload[i : i + chunk_size] for i in range(0, payload_len, chunk_size)
         ]
         total = len(chunks)
         checksum = zlib.crc32(payload) & 0xFFFFFFFF
@@ -89,7 +106,7 @@ class UDPTransport:
                 channels=channels,
                 ts_ms=ts_ms,
                 payload_len=payload_len,
-                chunk_size=self.mtu_payload,
+                chunk_size=chunk_size,
                 idx=idx,
                 total=total,
                 checksum=checksum,

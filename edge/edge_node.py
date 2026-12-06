@@ -34,7 +34,12 @@ def make_capture(args, cfg: EdgeConfig):
     if args.camera == "picamera2":
         from picamera2_capture import PiCamera2Capture
 
-        return PiCamera2Capture(width=args.width, height=args.height)
+        return PiCamera2Capture(
+            width=args.width,
+            height=args.height,
+            channel_order=args.channel_order,
+            invert=args.invert,
+        )
     if args.camera == "ov7670":
         from capture import OV7670Capture
         from ov7670_sccb import OV7670SCCB
@@ -68,6 +73,17 @@ def main() -> None:
     ap.add_argument("--interval-ms", type=int, default=200)
     ap.add_argument("--size", type=int, default=160, help="Tensor mode output size")
     ap.add_argument("--mtu", type=int, default=1400, help="UDP payload bytes per chunk")
+    ap.add_argument(
+        "--channel-order",
+        choices=["bgr", "rgb"],
+        default="bgr",
+        help="byte order returned by the camera; Picamera2 RGB888 is BGR in memory",
+    )
+    ap.add_argument(
+        "--invert",
+        action="store_true",
+        help="invert pixel values (use if the image looks like a negative)",
+    )
     ap.add_argument("--no-config", action="store_true", help="Skip OV7670 SCCB config")
     args = ap.parse_args()
 

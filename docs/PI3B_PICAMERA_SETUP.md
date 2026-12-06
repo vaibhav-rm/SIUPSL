@@ -90,9 +90,13 @@ python edge_node.py --camera picamera2 \
 Use the laptop's LAN IP (the Pi must reach it). If the server runs in WSL, see
 the WSL networking section of [LIVE_DASHBOARD.md](LIVE_DASHBOARD.md).
 
-The Pi prints e.g. `frame 1: 921600 bytes, 659 udp packets`; the dashboard then
+The Pi prints e.g. `frame 1: 921600 bytes, 960 udp packets`; the dashboard then
 shows the reconstructed and reference images, prediction, drop statistics and
 latency. Change policy/drop rate/reconstruction live from the dashboard.
+
+Colors: Picamera2's `RGB888` buffer is BGR in memory, so the edge client swaps
+to RGB by default (`--channel-order bgr`). Use `--channel-order rgb` if colors
+are wrong the other way, and `--invert` if the image is a negative.
 
 ## 8. Optional: verify the raw link first
 

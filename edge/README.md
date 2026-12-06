@@ -42,6 +42,11 @@ python edge_node.py --camera picamera2 --width 640 --height 480 \
   --server <LAPTOP_LAN_IP> --port 5005 --mode frame --interval-ms 500
 ```
 
+Color: Picamera2 `RGB888` is BGR in memory, so the default
+`--channel-order bgr` swaps to true RGB. Use `--channel-order rgb` if your
+build already returns RGB, and add `--invert` if the image looks like a
+negative.
+
 `--mode tensor` sends ImageNet-normalized float32 tensors instead of raw RGB
 (protocol type 2). Leave `--mode frame` for the dashboard demo.
 

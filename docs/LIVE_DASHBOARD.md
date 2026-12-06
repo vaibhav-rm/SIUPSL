@@ -173,6 +173,9 @@ flags(B) ts_ms(I) payload_len(I) chunk_size(H) idx(H) total(H) checksum(I)
 - type 2 = little-endian float32 tensor (used by `--mode tensor`)
 - checksum = CRC32 over the fully reassembled payload; complete frames with a
   bad checksum are dropped.
+- Chunks are row-aligned and kept within the MTU: the chunk size is a divisor
+  of the row stride (e.g. 960 B for 640x480 RGB), so a dropped packet removes a
+  contiguous row segment and never shifts the rest of the image.
 - Frames that lose datagrams to the network are finalized after 0.8 s and
   processed anyway, filling the missing chunks with the reconstruction
   strategy, so the dashboard never stalls.
@@ -207,6 +210,14 @@ Reopen WSL; services in WSL are then reachable at the Windows LAN IP.
 
 ## 7. Troubleshooting
 
+- **Colors swapped (red/blue)**: Picamera2's `RGB888` buffer is actually BGR in
+  memory. The edge client swaps by default (`--channel-order bgr`). If your
+  build already returns RGB, use `--channel-order rgb`.
+- **Image looks like a photographic negative**: add `--invert` on the Pi.
+- **Reconstructed image has bands/lines**: that is the drop policy working.
+  Chunks are row-aligned so drops remove contiguous row segments instead of
+  jagged mid-row bytes. Lower the drop rate, or use `importance` +
+  `nearest`, to reduce visible damage.
 - **Dashboard shows "waiting for frames"**: check the Pi's `--server` IP and
   that the laptop firewall allows UDP 5005. `curl http://<laptop>:8000/api/status`
   should show `packets_in` increasing.
