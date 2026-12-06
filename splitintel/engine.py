@@ -31,9 +31,9 @@ COLOR_FIXES = ("none", "swap", "invert", "swap_invert")
 @dataclass
 class Settings:
     policy: str = "importance"
-    drop_rate: float = 0.2
-    reconstruct: str = "nearest"
-    classify_clean: bool = False
+    drop_rate: float = 0.15
+    reconstruct: str = "blend"
+    classify_clean: bool = True
     color_fix: str = "swap"
 
     def to_dict(self) -> dict:

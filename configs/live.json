@@ -6,12 +6,14 @@
   },
   "gateway": {
     "policy": "importance",
-    "drop_rate": 0.3
+    "drop_rate": 0.15
   },
   "server": {
     "http_host": "0.0.0.0",
     "http_port": 8000,
-    "reconstruct": "nearest",
+    "reconstruct": "blend",
+    "color_fix": "swap",
+    "classify_clean": true,
     "model": "auto",
     "db": "experiments/live.db"
   }

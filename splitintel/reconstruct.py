@@ -47,6 +47,17 @@ def reconstruct(
             total,
             chunks_per_row,
         )
+    elif strategy == "blend":
+        _fill_blend(
+            out,
+            chunks,
+            received,
+            payload_len,
+            chunk_size,
+            total,
+            chunks_per_row,
+            ptype,
+        )
     return bytes(out)
 
 
@@ -128,3 +139,68 @@ def _fill_nearest(
         chunk = chunks[nearest]
         end = min(offset + len(chunk), payload_len)
         out[offset:end] = chunk[: end - offset]
+
+
+def _fill_blend(
+    out: bytearray,
+    chunks: Mapping[int, bytes],
+    received: list[int],
+    payload_len: int,
+    chunk_size: int,
+    total: int,
+    chunks_per_row: int,
+    ptype: int,
+) -> None:
+    """Average the nearest chunk above and below in the same column band.
+
+    Vertical averaging hides the hard seams that make ``nearest`` look blocky
+    while keeping real structure from both neighbours. For float payloads or
+    non-row-aligned chunking there is nothing sensible to average, so fall
+    back to ``nearest``.
+    """
+    if not received:
+        return
+    if ptype != 1 or chunks_per_row <= 1:
+        _fill_nearest(
+            out, chunks, received, payload_len, chunk_size, total, chunks_per_row
+        )
+        return
+
+    present = set(received)
+    by_column: dict[int, list[int]] = {}
+    for idx in received:
+        by_column.setdefault(idx % chunks_per_row, []).append(idx)
+
+    for idx in range(total):
+        if idx in present:
+            continue
+        offset = idx * chunk_size
+        if offset >= payload_len:
+            break
+        end = min(offset + chunk_size, payload_len)
+        length = end - offset
+        column = idx % chunks_per_row
+        row = idx // chunks_per_row
+
+        candidates = by_column.get(column, [])
+        above = [r for r in candidates if r // chunks_per_row < row]
+        below = [r for r in candidates if r // chunks_per_row > row]
+        upper = max(above) if above else None
+        lower = min(below) if below else None
+
+        if upper is not None and lower is not None:
+            first = np.frombuffer(chunks[upper], dtype=np.uint8)[:length]
+            second = np.frombuffer(chunks[lower], dtype=np.uint8)[:length]
+            count = min(first.size, second.size, length)
+            if count == 0:
+                continue
+            blended = ((first[:count].astype(np.uint16) + second[:count]) // 2).astype(
+                np.uint8
+            )
+            out[offset : offset + count] = blended.tobytes()
+        else:
+            source = upper if upper is not None else lower
+            if source is None:
+                source = min(received, key=lambda r: abs(r - idx))
+            chunk = chunks[source][:length]
+            out[offset : offset + len(chunk)] = chunk

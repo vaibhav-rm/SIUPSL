@@ -30,13 +30,13 @@ class ServerConfig:
     host: str = "0.0.0.0"
     udp_port: int = 5005
     policy: str = "importance"
-    drop_rate: float = 0.2
-    reconstruct: str = "nearest"
+    drop_rate: float = 0.15
+    reconstruct: str = "blend"
     color_fix: str = "swap"
     model: str = "auto"
     db: str = "experiments/live.db"
     seed: int | None = None
-    classify_clean: bool = False
+    classify_clean: bool = True
 
 
 class Hub:

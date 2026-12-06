@@ -36,16 +36,18 @@ const el = {
 
 let settings = {
   policy: "importance",
-  drop_rate: 0.2,
-  reconstruct: "nearest",
-  classify_clean: false,
+  drop_rate: 0.15,
+  reconstruct: "blend",
+  classify_clean: true,
   color_fix: "swap",
 };
+let controlsDirty = false;
 let historyCount = 0;
 const sparkValues = [];
 const MAX_SPARK = 80;
 
 function reflectSettings() {
+  if (controlsDirty) return;
   el.policy.value = settings.policy;
   el.dropRate.value = Math.round(settings.drop_rate * 100);
   el.dropRateLabel.textContent = `${Math.round(settings.drop_rate * 100)}%`;
@@ -296,11 +298,13 @@ async function applySettings() {
     });
     const data = await res.json();
     if (data.settings) {
+      controlsDirty = false;
       settings = data.settings;
       reflectSettings();
     }
   } catch (err) {
     console.warn("settings failed", err);
+    showNotice("Could not apply settings", true);
   }
 }
 
@@ -315,6 +319,12 @@ async function resetMetrics() {
 
 el.dropRate.addEventListener("input", () => {
   el.dropRateLabel.textContent = `${el.dropRate.value}%`;
+  controlsDirty = true;
+});
+[el.policy, el.reconstruct, el.colorFix, el.classifyClean].forEach((node) => {
+  node.addEventListener("change", () => {
+    controlsDirty = true;
+  });
 });
 el.apply.addEventListener("click", applySettings);
 el.reset.addEventListener("click", resetMetrics);

@@ -7,7 +7,7 @@ Raspberry Pi (edge)                 Laptop / server
 ┌────────────────────┐   UDP :5005   ┌──────────────────────────────────┐
 │ Pi camera capture  │ ───────────▶  │ reassemble 659 chunks/frame      │
 │ 640x480 RGB frames │  32B header   │ gateway emulation (drop policy)  │
-│ chunk + CRC        │  + payload    │ reconstruction (zero/mean/nearest)│
+│ chunk + CRC        │  + payload    │ reconstruction (blend/nearest/…)  │
 └────────────────────┘               │ MobileNetV2 classifier           │
                                      │ WebSocket → dashboard :8000      │
                                      └──────────────────────────────────┘
@@ -122,15 +122,16 @@ mirrored networking (Windows 11) or run the server on Windows. See section 6.
 | --- | --- |
 | Drop policy | `none`, `random`, `burst`, `importance` (rank), `importance_threshold`, `hybrid` |
 | Drop rate | fraction of chunks the emulated gateway drops (0-100%) |
-| Reconstruction | `zero`, `mean` (per-channel), `nearest` (copy from the same column band in the nearest row) |
+| Reconstruction | `blend` (default, averages rows above/below in the same column), `nearest`, `mean` (per-channel), `zero` |
 | Color fix | `swap` (BGR→RGB, the Picamera2 default), `none`, `invert` (negative), `swap_invert` |
-| Also classify clean frame | additionally classify the un-dropped frame for comparison |
+| Also classify clean frame | additionally classify the un-dropped frame for comparison (on by default) |
 | Apply | pushes settings to the server; affects the next frames |
 | Reset metrics | clears stored rows and in-memory counters |
 
 The left image is reconstructed from surviving chunks; the right image is the
-clean reference received from the Pi. Prediction and top-5 come from the
-reconstructed image.
+clean reference received from the Pi. The prediction card shows both: the
+reconstructed-image prediction (what the split model can infer from incomplete
+data) and the clean-reference prediction (best case).
 
 `importance` drops the **lowest-energy chunks**, so the visual damage is
 usually much smaller than the drop rate suggests; `random` and `burst` are
@@ -144,19 +145,20 @@ harsher. That is the point of the original research question.
 python -m splitintel serve \
   --host 0.0.0.0 --udp-port 5005 \
   --http-host 0.0.0.0 --http-port 8000 \
-  --policy importance --drop-rate 0.3 \
-  --reconstruct nearest \
+  --policy importance --drop-rate 0.15 \
+  --reconstruct blend \
   --model auto \
   --db experiments/live.db
 ```
 
-- `--model auto` loads MobileNetV2 ImageNet weights; `--model none` disables the
-  classifier (stream still works).
+- `--model auto|mobilenet|efficientnet_b0|resnet50|none`: `auto`/`mobilenet`
+  load MobileNetV2 ImageNet weights; `efficientnet_b0` and `resnet50` are more
+  accurate but heavier; `none` disables the classifier (stream still works).
 - `--color-fix swap|none|invert|swap_invert` — initial colour correction
   (also live in the dashboard).
 - `--seed N` makes the random drop decisions reproducible.
-- `--classify-clean` doubles classifier cost but shows clean-vs-reconstructed
-  predictions.
+- `--classify-clean` / `--no-classify-clean` toggles the extra clean-frame
+  prediction (on by default).
 
 The JSON config in `configs/live.json` documents the same knobs.
 
@@ -219,10 +221,10 @@ Reopen WSL; services in WSL are then reachable at the Windows LAN IP.
   server sends colors raw from the Pi and applies this correction before
   display and classification.
 - **Reconstructed image has bands/lines**: that is the drop policy working.
-  Chunks are row-aligned and `nearest` fills a missing chunk from the *same
-  column band in the nearest row*, so drops look like duplicated strips rather
-  than scrambled bytes. Lower the drop rate, or use `importance` +
-  `nearest`, to reduce visible damage.
+  Chunks are row-aligned and `blend` averages the chunks above and below in the
+  same column band, so drops look like soft vertical smears instead of hard
+  blocks. `nearest` copies one neighbour; `mean`/`zero` are cruder. Lower the
+  drop rate to reduce visible damage.
 - **Dashboard shows "waiting for frames"**: check the Pi's `--server` IP and
   that the laptop firewall allows UDP 5005. `curl http://<laptop>:8000/api/status`
   should show `packets_in` increasing.
@@ -244,7 +246,7 @@ Reopen WSL; services in WSL are then reachable at the Windows LAN IP.
 - **`model: unavailable`**: torch/torchvision missing or weights not
   downloadable. Install torch, or use `--model none`.
 - **Only part of the image updates**: that is the drop policy; lower the drop
-  rate or switch to `importance`/`nearest`.
+  rate or switch to `importance`/`blend`.
 - **Pi reports `Connection refused`**: that is SSH/scp, not UDP; unrelated to
   the data path once the edge script is on the Pi.
 - **High latency on Pi 3B**: use 320x240 and a larger `--interval-ms`.
@@ -258,8 +260,8 @@ splitintel/
   protocol.py      wire format, CRC, array<->bytes
   assembler.py     chunk reassembly + partial-frame finalization
   policies.py      gateway drop policies + importance
-  reconstruct.py   zero / mean / nearest reconstruction
-  classifier.py    optional MobileNetV2 (pyTorch)
+  reconstruct.py   zero / mean / nearest / blend reconstruction
+  classifier.py    optional MobileNetV2 / EfficientNet / ResNet (PyTorch)
   engine.py        gateway + reconstruction + classification + metrics
   store.py         SQLite metrics (experiments/live.db)
   server.py        FastAPI + UDP ingest + WebSocket

@@ -35,34 +35,34 @@ class Classifier:
         if model == "none":
             return
         try:
-            import torch
+            import torch  # noqa: F401
             import torchvision
-            from torchvision import transforms
         except Exception as exc:  # pragma: no cover - environment dependent
             self.error = f"torch/torchvision unavailable: {exc}"
             return
 
+        name = "mobilenet_v2" if model in ("auto", "mobilenet") else model
         try:
-            weights = torchvision.models.MobileNet_V2_Weights.IMAGENET1K_V1
-            net = torchvision.models.mobilenet_v2(weights=weights)
+            if name == "mobilenet_v2":
+                weights = torchvision.models.MobileNet_V2_Weights.IMAGENET1K_V1
+                net = torchvision.models.mobilenet_v2(weights=weights)
+            elif name == "efficientnet_b0":
+                weights = torchvision.models.EfficientNet_B0_Weights.IMAGENET1K_V1
+                net = torchvision.models.efficientnet_b0(weights=weights)
+            elif name == "resnet50":
+                weights = torchvision.models.ResNet50_Weights.IMAGENET1K_V2
+                net = torchvision.models.resnet50(weights=weights)
+            else:
+                self.error = f"unknown model: {model}"
+                return
             net.eval()
             self._model = net
             self._labels = list(weights.meta["categories"])
-            self._transform = transforms.Compose(
-                [
-                    transforms.Resize(256),
-                    transforms.CenterCrop(224),
-                    transforms.ToTensor(),
-                    transforms.Normalize(
-                        mean=[0.485, 0.456, 0.406],
-                        std=[0.229, 0.224, 0.225],
-                    ),
-                ]
-            )
-            self.model_name = "mobilenet_v2"
+            self._transform = weights.transforms()
+            self.model_name = name
             self.available = True
         except Exception as exc:  # pragma: no cover - network/weights dependent
-            self.error = f"could not load MobileNetV2 weights: {exc}"
+            self.error = f"could not load {name} weights: {exc}"
 
     def predict(self, rgb: np.ndarray, topk: int = 5) -> dict | None:
         if not self.available or self._model is None:

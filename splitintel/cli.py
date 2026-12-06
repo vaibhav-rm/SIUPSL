@@ -31,9 +31,11 @@ def main(argv: list[str] | None = None) -> None:
             "hybrid",
         ],
     )
-    serve.add_argument("--drop-rate", type=float, default=0.2)
+    serve.add_argument("--drop-rate", type=float, default=0.15)
     serve.add_argument(
-        "--reconstruct", default="nearest", choices=["zero", "mean", "nearest"]
+        "--reconstruct",
+        default="blend",
+        choices=["zero", "mean", "nearest", "blend"],
     )
     serve.add_argument(
         "--color-fix",
@@ -44,21 +46,24 @@ def main(argv: list[str] | None = None) -> None:
     serve.add_argument(
         "--model",
         default="auto",
-        choices=["auto", "mobilenet", "none"],
-        help="classifier to load (auto tries MobileNetV2 ImageNet weights)",
+        choices=["auto", "mobilenet", "efficientnet_b0", "resnet50", "none"],
+        help=(
+            "classifier to load; auto uses MobileNetV2, efficientnet_b0 and "
+            "resnet50 are more accurate but heavier"
+        ),
     )
     serve.add_argument("--db", default="experiments/live.db")
     serve.add_argument("--seed", type=int, default=None)
     serve.add_argument(
         "--classify-clean",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=True,
         help="also classify the un-dropped frame for comparison",
     )
 
     args = parser.parse_args(argv)
 
     if args.command == "serve":
-        model = "none" if args.model == "none" else "auto"
         config = ServerConfig(
             host=args.host,
             udp_port=args.udp_port,
@@ -66,7 +71,7 @@ def main(argv: list[str] | None = None) -> None:
             drop_rate=args.drop_rate,
             reconstruct=args.reconstruct,
             color_fix=args.color_fix,
-            model=model,
+            model=args.model,
             db=args.db,
             seed=args.seed,
             classify_clean=args.classify_clean,

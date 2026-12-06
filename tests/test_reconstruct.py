@@ -96,6 +96,23 @@ def test_nearest_prefers_same_column_band():
     assert out[0:2] == bytes([30, 30])
 
 
+def test_blend_averages_rows_above_and_below():
+    payload = bytes([0, 0, 0, 0, 100, 100, 100, 100, 200, 200, 200, 200])
+    chunks = _chunks(payload, 2)
+    out = reconstruct(
+        chunks,
+        payload_len=12,
+        chunk_size=2,
+        total=6,
+        survivors={0, 1, 3, 4, 5},
+        strategy="blend",
+        channels=1,
+        ptype=1,
+        chunks_per_row=2,
+    )
+    assert out[4:6] == bytes([100, 100])
+
+
 def test_output_length_always_payload_len():
     payload = np.arange(37, dtype=np.uint8).tobytes()
     chunks = _chunks(payload, 5)

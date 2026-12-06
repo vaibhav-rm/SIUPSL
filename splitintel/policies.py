@@ -25,7 +25,7 @@ POLICIES = (
     "hybrid",
 )
 
-RECONSTRUCTIONS = ("zero", "mean", "nearest")
+RECONSTRUCTIONS = ("zero", "mean", "nearest", "blend")
 
 
 def chunk_importance(
